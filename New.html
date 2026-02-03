@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orion Hospitality | Enterprise Quote Builder</title>
+    
+    <!-- PWA Settings -->
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <!-- Libraries -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons (Cleaner than FontAwesome) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Fonts -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap');
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: #f8fafc; 
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Glassmorphism for the "Premium" feel */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+        }
+
+        .dark-mode body { background-color: #0f172a; color: #f1f5f9; }
+        .dark-mode .glass-panel {
+            background: rgba(30, 41, 59, 0.9);
+            border-color: rgba(51, 65, 85, 0.5);
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none; 
+            background: transparent; 
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -10px;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+
+        /* Signature Pad */
+        canvas { touch-action: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- CONSTANTS ---
+        const OUTLET_TYPES = [
+            { id: 'restaurant', name: 'Restaurant', icon: 'utensils', cost: 3500 },
+            { id: 'bar', name: 'Bar / Lounge', icon: 'wine', cost: 2500 },
+            { id: 'cafe', name: 'Coffee Shop', icon: 'coffee', cost: 2000 },
+            { id: 'spa', name: 'Spa & Wellness', icon: 'sparkles', cost: 3000 },
+            { id: 'conf', name: 'Conference Hall', icon: 'presentation', cost: 4500 }
+        ];
+
+        const MODULES = {
+            base: { setup: 4999, monthly: 999, name: "Orion Core OS" },
+            multilang: { setup: 2500, monthly: 500, name: "Multi-Language AI" },
+            dashboard: { setup: 3500, monthly: 750, name: "Manager Dashboard" },
+            managerTools: { setup: 5000, monthly: 1250, name: "Ops Automation Suite" },
+            whatsapp: { setup: 3500, monthly: 450, name: "WhatsApp Concierge" }
+        };
+
+        const App = () => {
+            const [darkMode, setDarkMode] = useState(false);
+            
+            // Hotel State
+            const [hotelName, setHotelName] = useState("");
+            const [rooms, setRooms] = useState(18);
+            const [starRating, setStarRating] = useState(3);
+            
+            // Outlets State (The "Show Shine" Logic)
+            const [activeOutlets, setActiveOutlets] = useState({}); 
+
+            // Features State
+            const [features, setFeatures] = useState({
+                base: true,
+                multilang: false,
+                dashboard: false,
+                managerTools: false,
+                whatsapp: false
+            });
+
+            const [totals, setTotals] = useState({ monthly: 0, setup: 0 });
+            const [showProposal, setShowProposal] = useState(false);
+
+            // --- CALCULATIONS ---
+            useEffect(() => {
+                let m = MODULES.base.monthly;
+                let s = MODULES.base.setup;
+
+                // 1. Add Features
+                Object.keys(features).forEach(key => {
+                    if (features[key] && key !== 'base') {
+                        m += MODULES[key].monthly;
+                        s += MODULES[key].setup;
+                    }
+                });
+
+                // 2. Add Outlets
+                Object.keys(activeOutlets).forEach(typeId => {
+                    const count = activeOutlets[typeId];
+                    const outletType = OUTLET_TYPES.find(o => o.id === typeId);
+                    if (count > 0 && outletType) {
+                        m += (count * outletType.cost);
+                        // Setup fee usually per outlet type integration
+                        s += (count * 1500); 
+                    }
+                });
+
+                // 3. Room Volume Logic
+                let roomSurcharge = 0;
+                if (rooms > 18) {
+                    const extraRooms = rooms - 18;
+                    // Dynamic scaling: cheaper per room as volume increases
+                    let rate = rooms > 200 ? 25 : (rooms > 100 ? 35 : 45);
+                    roomSurcharge = extraRooms * rate;
+                }
+                m += roomSurcharge;
+
+                // 4. Star Rating Multiplier (Premium Service Level)
+                let multiplier = 1;
+                if (starRating === 4) multiplier = 1.25;
+                if (starRating === 5) multiplier = 1.5;
+                
+                // Apply multiplier only to the monthly service, not setup
+                m = m * multiplier;
+
+                // 5. Enterprise Cap (The "Don't scare the big fish" rule)
+                if (rooms >= 150) {
+                    // Cap logic can go here if needed
+                }
+
+                setTotals({ monthly: Math.round(m), setup: Math.round(s) });
+                
+                // Initialize Icons
+                if(window.lucide) window.lucide.createIcons();
+
+            }, [rooms, features, starRating, activeOutlets]);
+
+            // --- HANDLERS ---
+            const updateOutlet = (id, delta) => {
+                const current = activeOutlets[id] || 0;
+                const next = Math.max(0, current + delta);
+                setActiveOutlets(prev => ({...prev, [id]: next}));
+            };
+
+            const toggleFeature = (key) => {
+                setFeatures(prev => ({ ...prev, [key]: !prev[key] }));
+            };
+
+            const formatR = (val) => new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR', maximumFractionDigits: 0 }).format(val);
+
+            // --- RENDER ---
+            return (
+                <div className={`min-h-screen ${darkMode ? 'dark-mode' : ''} transition-colors duration-300 pb-20`}>
+                    
+                    {/* Header */}
+                    <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+                        <div className="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center text-white shadow-lg shadow-blue-600/30">
+                                    <i data-lucide="building-2"></i>
+                                </div>
+                                <div>
+                                    <h1 className="font-bold text-slate-900 dark:text-white leading-tight">ORION SUITE</h1>
+                                    <p className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold">Enterprise Quote Engine</p>
+                                </div>
+                            </div>
+                            <button onClick={() => setDarkMode(!darkMode)} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                                <i data-lucide={darkMode ? "sun" : "moon"} className="w-5 h-5 text-slate-600 dark:text-slate-400"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="max-w-6xl mx-auto p-4 lg:p-8 grid lg:grid-cols-12 gap-8">
+                        
+                        {/* LEFT COLUMN: Configuration */}
+                        <div className="lg:col-span-7 space-y-6">
+                            
+                            {/* 1. Property Details */}
+                            <section className="glass-panel p-6 rounded-2xl">
+                                <div className="flex items-center gap-2 mb-6">
+                                    <i data-lucide="hotel" className="text-blue-600 w-5 h-5"></i>
+                                    <h2 className="font-bold text-lg text-slate-800 dark:text-white">Property Profile</h2>
+                                </div>
+
+                                <div className="space-y-6">
+                                    <div>
+                                        <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Hotel Name</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="e.g. The Royal Orion"
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition"
+                                            value={hotelName}
+                                            onChange={e => setHotelName(e.target.value)}
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Classification</label>
+                                            <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-1">
+                                                {[3, 4, 5].map(stars => (
+                                                    <button
+                                                        key={stars}
+                                                        onClick={() => setStarRating(stars)}
+                                                        className={`flex-1 py-2 rounded-md text-sm font-bold transition-all ${
+                                                            starRating === stars 
+                                                            ? 'bg-white dark:bg-slate-700 text-blue-600 shadow-sm' 
+                                                            : 'text-slate-400 hover:text-slate-600'
+                                                        }`}
+                                                    >
+                                                        {stars} ★
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Inventory</label>
+                                            <div className="relative pt-1">
+                                                <div className="flex justify-between items-baseline mb-2">
+                                                    <span className="text-2xl font-bold text-slate-900 dark:text-white">{rooms}</span>
+                                                    <span className="text-xs text-slate-500">Rooms</span>
+                                                </div>
+                                                <input 
+                                                    type="range" min="5" max="300" 
+                                                    value={rooms} 
+                                                    onChange={e => setRooms(parseInt(e.target.value))}
+                                                    className="w-full"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            {/* 2. Revenue Centers (The specific "Cancel Those In" logic) */}
+                            <section className="glass-panel p-6 rounded-2xl">
+                                <div className="flex items-center gap-2 mb-6">
+                                    <i data-lucide="store" className="text-blue-600 w-5 h-5"></i>
+                                    <h2 className="font-bold text-lg text-slate-800 dark:text-white">Revenue Centers</h2>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {OUTLET_TYPES.map(outlet => {
+                                        const count = activeOutlets[outlet.id] || 0;
+                                        return (
+                                            <div key={outlet.id} className={`p-3 rounded-xl border transition-all flex justify-between items-center ${count > 0 ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-slate-200 dark:border-slate-700'}`}>
+                                                <div className="flex items-center gap-3">
+                                                    <div className={`p-2 rounded-lg ${count > 0 ? 'bg-blue-200 text-blue-700' : 'bg-slate-100 text-slate-400'}`}>
+                                                        <i data-lucide={outlet.icon} className="w-4 h-4"></i>
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-sm text-slate-700 dark:text-slate-200">{outlet.name}</p>
+                                                        <p className="text-[10px] text-slate-400">+{formatR(outlet.cost)}/mo</p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <button onClick={() => updateOutlet(outlet.id, -1)} className="w-6 h-6 rounded bg-white shadow text-slate-600 hover:text-blue-600">-</button>
+                                                    <span className="font-mono font-bold w-4 text-center text-slate-800 dark:text-white">{count}</span>
+                                                    <button onClick={() => updateOutlet(outlet.id, 1)} className="w-6 h-6 rounded bg-white shadow text-slate-600 hover:text-blue-600">+</button>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </section>
+
+                            {/* 3. Modules */}
+                            <section className="glass-panel p-6 rounded-2xl">
+                                <div className="flex items-center gap-2 mb-6">
+                                    <i data-lucide="cpu" className="text-blue-600 w-5 h-5"></i>
+                                    <h2 className="font-bold text-lg text-slate-800 dark:text-white">System Modules</h2>
+                                </div>
+                                <div className="space-y-3">
+                                    {Object.entries(MODULES).map(([key, data]) => {
+                                        if (key === 'base') return null;
+                                        const isActive = features[key];
+                                        return (
+                                            <div 
+                                                key={key}
+                                                onClick={() => toggleFeature(key)}
+                                                className={`cursor-pointer p-4 rounded-xl border transition-all flex items-center justify-between ${
+                                                    isActive 
+                                                    ? 'border-blue-500 bg-blue-600 text-white shadow-lg shadow-blue-500/20' 
+                                                    : 'border-slate-200 dark:border-slate-700 hover:border-blue-300'
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-3">
+                                                    <div className={`w-5 h-5 rounded border flex items-center justify-center ${isActive ? 'bg-white border-white' : 'border-slate-300'}`}>
+                                                        {isActive && <i data-lucide="check" className="w-3 h-3 text-blue-600"></i>}
+                                                    </div>
+                                                    <span className={`font-semibold ${isActive ? 'text-white' : 'text-slate-700 dark:text-slate-300'}`}>{data.name}</span>
+                                                </div>
+                                                <div className="text-right">
+                                                    <div className={`text-sm font-bold ${isActive ? 'text-white' : 'text-slate-900 dark:text-white'}`}>+{formatR(data.monthly)}</div>
+                                                    <div className={`text-[10px] ${isActive ? 'text-blue-200' : 'text-slate-400'}`}>MO</div>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </section>
+                        </div>
+
+                        {/* RIGHT COLUMN: The Proposal */}
+                        <div className="lg:col-span-5">
+                            <div className="sticky top-24">
+                                <div className="bg-slate-900 text-white p-6 rounded-t-2xl relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500 rounded-full blur-3xl opacity-20 -mr-10 -mt-10"></div>
+                                    <div className="relative z-10">
+                                        <h3 className="text-xs font-bold text-blue-400 uppercase tracking-widest mb-1">Estimated Investment</h3>
+                                        <div className="flex items-baseline gap-2">
+                                            <span className="text-4xl font-black">{formatR(totals.monthly)}</span>
+                                            <span className="text-slate-400">/ month</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div className="bg-white dark:bg-slate-800 p-6 rounded-b-2xl shadow-xl border-x border-b border-slate-200 dark:border-slate-700">
+                                    {/* Breakdown */}
+                                    <div className="space-y-4 mb-8">
+                                        <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-700">
+                                            <span className="text-sm text-slate-500">One-Time Implementation</span>
+                                            <span className="font-mono font-bold text-slate-900 dark:text-white">{formatR(totals.setup)}</span>
+                                        </div>
+                                        
+                                        <div className="space-y-2">
+                                            <p className="text-xs font-bold text-slate-400 uppercase">Monthly Breakdown</p>
+                                            
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-slate-600 dark:text-slate-300">Base Platform ({rooms} rooms)</span>
+                                                <span className="font-mono text-slate-900 dark:text-white">{formatR(totals.monthly - (Object.values(activeOutlets).reduce((a,b) => a+b, 0) * 2000) )}</span> 
+                                                {/* Note: Simplified display logic for demo */}
+                                            </div>
+
+                                            {Object.entries(activeOutlets).map(([id, count]) => count > 0 && (
+                                                <div key={id} className="flex justify-between text-sm">
+                                                    <span className="text-slate-600 dark:text-slate-300">{count} x {OUTLET_TYPES.find(o=>o.id===id).name}</span>
+                                                    <span className="font-mono text-slate-900 dark:text-white">{formatR(count * OUTLET_TYPES.find(o=>o.id===id).cost)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <button 
+                                        onClick={() => setShowProposal(true)}
+                                        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-600/30 transition active:scale-95 flex items-center justify-center gap-2"
+                                    >
+                                        <span>Generate Proposal</span>
+                                        <i data-lucide="arrow-right" className="w-5 h-5"></i>
+                                    </button>
+                                    
+                                    <p className="text-xs text-center text-slate-400 mt-4">Prices exclude VAT. Terms apply.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    {/* PROPOSAL MODAL */}
+                    {showProposal && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/90 backdrop-blur-sm p-4">
+                            <div className="bg-white dark:bg-slate-800 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+                                <div className="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                                    <h3 className="font-bold text-lg text-slate-900 dark:text-white">Proposal Ready</h3>
+                                    <button onClick={() => setShowProposal(false)} className="text-slate-400 hover:text-slate-900">
+                                        <i data-lucide="x" className="w-6 h-6"></i>
+                                    </button>
+                                </div>
+                                <div className="p-6">
+                                    <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl mb-6 flex items-start gap-4">
+                                        <i data-lucide="file-check" className="text-blue-600 w-6 h-6 flex-shrink-0 mt-1"></i>
+                                        <div>
+                                            <h4 className="font-bold text-blue-900 dark:text-blue-100">Ready for {hotelName || "Client"}</h4>
+                                            <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">Total Monthly: {formatR(totals.monthly)}</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Manager Email</label>
+                                            <input type="email" className="w-full border rounded-lg p-3 dark:bg-slate-900 dark:border-slate-600" placeholder="manager@hotel.com" />
+                                        </div>
+                                        <div className="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl h-32 flex items-center justify-center bg-slate-50 dark:bg-slate-900/50">
+                                            <span className="text-slate-400 text-sm">Signature Pad Active</span>
+                                        </div>
+                                    </div>
+
+                                    <button className="w-full mt-6 bg-slate-900 dark:bg-white dark:text-slate-900 text-white font-bold py-4 rounded-xl">
+                                        Sign & Send Agreement
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
